@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arbeitszeit</title>
+<style>
+  :root {
+    --bg: #000000;
+    --surface: #1c1c1e;
+    --hairline: #2c2c2e;
+    --text: #ffffff;
+    --text-dim: #8e8e93;
+    --green: #30d158;
+    --green-dim: #1f5c33;
+    --red: #ff453a;
+    --red-dim: #5c1f1c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+  }
+  .app {
+    width: 100%;
+    max-width: 430px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding: 28px 20px 24px;
+  }
+  .status-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--text-dim);
+    font-size: 13px;
+    letter-spacing: 0.2px;
+    margin-bottom: 6px;
+    min-height: 18px;
+  }
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    margin-right: 6px;
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+  .status-hidden { visibility: hidden; }
+
+  .timer-wrap {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 46px 0 38px;
+  }
+  .timer {
+    font-family: "SF Mono", ui-monospace, Menlo, monospace;
+    font-weight: 200;
+    font-size: 72px;
+    letter-spacing: 1px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .timer .ms {
+    font-size: 34px;
+    color: var(--text-dim);
+  }
+  .today-total {
+    margin-top: 14px;
+    color: var(--text-dim);
+    font-size: 14px;
+    letter-spacing: 0.2px;
+  }
+  .today-total b { color: var(--text); font-weight: 500; }
+
+  .controls {
+    display: flex;
+    justify-content: center;
+    gap: 28px;
+    padding: 4px 0 36px;
+  }
+  .btn {
+    width: 86px;
+    height: 86px;
+    border-radius: 50%;
+    border: none;
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: 0.2px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.08s ease, opacity 0.15s ease;
+  }
+  .btn:active { transform: scale(0.94); }
+  .btn-start {
+    background: var(--green-dim);
+    color: var(--green);
+    border: 1px solid rgba(48,209,88,0.35);
+  }
+  .btn-stop {
+    background: var(--red-dim);
+    color: var(--red);
+    border: 1px solid rgba(255,69,58,0.35);
+  }
+  .btn-reset {
+    background: var(--surface);
+    color: var(--text-dim);
+    border: 1px solid var(--hairline);
+    width: 64px;
+    height: 64px;
+    font-size: 13px;
+    align-self: center;
+  }
+  .btn-reset[disabled] { opacity: 0.35; pointer-events: none; }
+  .controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    padding-bottom: 30px;
+  }
+
+  .section-title {
+    color: var(--text-dim);
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    padding: 0 4px 10px;
+  }
+  .log {
+    flex: 1;
+    overflow-y: auto;
+    border-top: 1px solid var(--hairline);
+  }
+  .log-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 13px 4px;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 15px;
+  }
+  .log-item .date {
+    color: var(--text-dim);
+    font-size: 12px;
+    display: block;
+    margin-bottom: 2px;
+  }
+  .log-item .range {
+    font-variant-numeric: tabular-nums;
+  }
+  .log-item .dur {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--green);
+  }
+  .log-item.running .dur { color: var(--green); }
+  .log-empty {
+    color: var(--text-dim);
+    font-size: 14px;
+    text-align: center;
+    padding: 40px 10px;
+  }
+  .footer-total {
+    padding-top: 14px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    color: var(--text-dim);
+  }
+  .footer-total b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+  ::-webkit-scrollbar { width: 0; }
+</style>
+</head>
+<body>
+  <div class="app">
+    <div class="status-row">
+      <span id="statusText" class="status-hidden"><span class="dot"></span>Läuft seit <span id="startedAt">--:--</span></span>
+      <span id="todayLabel"></span>
+    </div>
+
+    <div class="timer-wrap">
+      <div class="timer" id="timerDisplay">00:00:00</div>
+      <div class="today-total">Heute gesamt: <b id="todayTotal">0h 00m</b></div>
+    </div>
+
+    <div class="controls-row">
+      <button class="btn btn-reset" id="clearBtn" title="Verlauf löschen">Löschen</button>
+      <button class="btn btn-start" id="mainBtn">Start</button>
+      <div style="width:64px"></div>
+    </div>
+
+    <div class="section-title">Verlauf</div>
+    <div class="log" id="log"></div>
+  </div>
+
+<script>
+(function () {
+  const timerDisplay = document.getElementById('timerDisplay');
+  const mainBtn = document.getElementById('mainBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const statusText = document.getElementById('statusText');
+  const startedAtEl = document.getElementById('startedAt');
+  const todayTotalEl = document.getElementById('todayTotal');
+  const todayLabel = document.getElementById('todayLabel');
+  const logEl = document.getElementById('log');
+
+  const STORAGE_KEY = 'arbeitszeit_state_v1';
+  let state = { running: false, startTs: null, sessions: [] };
+  let tickHandle = null;
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function fmtHMS(totalSeconds) {
+    const h = Math.floor(totalSeconds / 3600);
+    const m = Math.floor((totalSeconds % 3600) / 60);
+    const s = Math.floor(totalSeconds % 60);
+    return `${pad(h)}:${pad(m)}:${pad(s)}`;
+  }
+
+  function fmtHM(totalSeconds) {
+    const h = Math.floor(totalSeconds / 3600);
+    const m = Math.floor((totalSeconds % 3600) / 60);
+    return `${h}h ${pad(m)}m`;
+  }
+
+  function fmtClock(ts) {
+    const d = new Date(ts);
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function fmtDate(ts) {
+    const d = new Date(ts);
+    const today = new Date();
+    const isToday = d.toDateString() === today.toDateString();
+    if (isToday) return 'Heute';
+    return d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+  }
+
+  function isSameDay(a, b) {
+    return new Date(a).toDateString() === new Date(b).toDateString();
+  }
+
+  async function save() {
+    try {
+      await window.storage.set(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      console.error('Speichern fehlgeschlagen', e);
+    }
+  }
+
+  async function load() {
+    try {
+      const res = await window.storage.get(STORAGE_KEY);
+      if (res && res.value) {
+        state = JSON.parse(res.value);
+      }
+    } catch (e) {
+      // kein gespeicherter Zustand vorhanden
+    }
+  }
+
+  function todaysCompletedSeconds() {
+    const now = Date.now();
+    return state.sessions
+      .filter(s => s.end && isSameDay(s.start, now))
+      .reduce((sum, s) => sum + (s.end - s.start) / 1000, 0);
+  }
+
+  function currentRunningSeconds() {
+    if (!state.running || !state.startTs) return 0;
+    return (Date.now() - state.startTs) / 1000;
+  }
+
+  function renderStatic() {
+    if (state.running) {
+      mainBtn.textContent = 'Stop';
+      mainBtn.className = 'btn btn-stop';
+      statusText.classList.remove('status-hidden');
+      startedAtEl.textContent = fmtClock(state.startTs);
+      clearBtn.setAttribute('disabled', 'true');
+    } else {
+      mainBtn.textContent = 'Start';
+      mainBtn.className = 'btn btn-start';
+      statusText.classList.add('status-hidden');
+      clearBtn.removeAttribute('disabled');
+      if (state.sessions.length === 0) clearBtn.setAttribute('disabled', 'true');
+    }
+    renderLog();
+  }
+
+  function renderLog() {
+    const sessions = [...state.sessions].sort((a, b) => b.start - a.start);
+    if (sessions.length === 0) {
+      logEl.innerHTML = '<div class="log-empty">Noch keine Einträge. Tippe auf Start, um einzustempeln.</div>';
+      return;
+    }
+    logEl.innerHTML = sessions.map(s => {
+      const running = !s.end;
+      const dur = running ? currentRunningSeconds() : (s.end - s.start) / 1000;
+      const rangeText = running
+        ? `${fmtClock(s.start)} – jetzt`
+        : `${fmtClock(s.start)} – ${fmtClock(s.end)}`;
+      return `<div class="log-item ${running ? 'running' : ''}">
+        <div>
+          <span class="date">${fmtDate(s.start)}</span>
+          <span class="range">${rangeText}</span>
+        </div>
+        <div class="dur">${fmtHM(dur)}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function tick() {
+    const runningSeconds = currentRunningSeconds();
+    timerDisplay.textContent = fmtHMS(runningSeconds);
+    const total = todaysCompletedSeconds() + runningSeconds;
+    todayTotalEl.textContent = fmtHM(total);
+    if (state.running) {
+      const cur = state.sessions.find(s => !s.end);
+      if (cur) {
+        const idx = state.sessions.indexOf(cur);
+        const el = logEl.children[0];
+        if (el && idx === state.sessions.length - 1) {
+          const durEl = el.querySelector('.dur');
+          if (durEl) durEl.textContent = fmtHM(runningSeconds);
+        }
+      }
+    }
+  }
+
+  function startTicking() {
+    stopTicking();
+    tick();
+    tickHandle = setInterval(tick, 1000);
+  }
+
+  function stopTicking() {
+    if (tickHandle) clearInterval(tickHandle);
+    tickHandle = null;
+  }
+
+  async function handleMainBtn() {
+    if (!state.running) {
+      state.running = true;
+      state.startTs = Date.now();
+      state.sessions.push({ start: state.startTs, end: null });
+      renderStatic();
+      startTicking();
+      await save();
+    } else {
+      const cur = state.sessions.find(s => !s.end);
+      if (cur) cur.end = Date.now();
+      state.running = false;
+      state.startTs = null;
+      stopTicking();
+      renderStatic();
+      tick();
+      await save();
+    }
+  }
+
+  async function handleClear() {
+    if (state.running) return;
+    if (!confirm('Gesamten Verlauf löschen?')) return;
+    state = { running: false, startTs: null, sessions: [] };
+    renderStatic();
+    tick();
+    await save();
+  }
+
+  mainBtn.addEventListener('click', handleMainBtn);
+  clearBtn.addEventListener('click', handleClear);
+
+  (async function init() {
+    await load();
+    renderStatic();
+    tick();
+    if (state.running) startTicking();
+  })();
+})();
+</script>
+</body>
+</html>
