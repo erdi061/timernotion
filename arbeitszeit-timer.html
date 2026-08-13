@@ -261,7 +261,7 @@
 
   async function save() {
     try {
-      await window.storage.set(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
       console.error('Speichern fehlgeschlagen', e);
     }
@@ -269,9 +269,9 @@
 
   async function load() {
     try {
-      const res = await window.storage.get(STORAGE_KEY);
-      if (res && res.value) {
-        state = JSON.parse(res.value);
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        state = JSON.parse(raw);
       }
     } catch (e) {
       // kein gespeicherter Zustand vorhanden
